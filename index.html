@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17102e">
+  <title>Banger Board — request a song</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="offline" class="offline" hidden>Reconnecting…</div>
+
+  <div class="wrap">
+    <header class="top">
+      <div class="logo">
+        <svg class="record" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" fill="#ff3d8b" stroke="#17102e" stroke-width="3"/>
+          <g fill="none" stroke="#17102e" stroke-opacity=".3" stroke-width="1.6">
+            <circle cx="50" cy="50" r="41"/><circle cx="50" cy="50" r="35"/><circle cx="50" cy="50" r="29"/>
+          </g>
+          <path d="M50 12a38 38 0 0 1 32.9 19" fill="none" stroke="#fff6e6" stroke-width="5" stroke-linecap="round"/>
+          <path d="M50 88a38 38 0 0 1-32.9-19" fill="none" stroke="#fff6e6" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+          <circle cx="50" cy="50" r="20" fill="#ffe14d" stroke="#17102e" stroke-width="3"/>
+          <path d="M39 41h22M42 60h16" fill="none" stroke="#17102e" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="50" cy="50" r="4.5" fill="#17102e"/>
+        </svg>
+        <h1><span>Banger</span> <span>Board</span></h1>
+      </div>
+      <p class="tag">Request it. <b>Hype it.</b> Hear it.</p>
+    </header>
+
+    <main>
+      <section class="card request" aria-labelledby="ask">
+        <h2 id="ask">What should we play?</h2>
+        <form id="request-form" novalidate>
+          <label class="field">Song
+            <input name="title" maxlength="80" placeholder="Name that tune" autocomplete="off" autocapitalize="words" enterkeyhint="next" required>
+          </label>
+          <label class="field">Artist
+            <input name="artist" maxlength="60" placeholder="Who's it by?" autocomplete="off" autocapitalize="words" enterkeyhint="next">
+          </label>
+          <label class="field">Your name <em>optional</em>
+            <input name="by" maxlength="24" placeholder="So we know who to thank" autocomplete="nickname" autocapitalize="words" enterkeyhint="send">
+          </label>
+          <button class="btn btn-primary" type="submit">Send it!</button>
+        </form>
+      </section>
+
+      <section aria-labelledby="next">
+        <div class="section-head">
+          <h2 id="next">Up next</h2>
+          <span id="count" class="pill" hidden></span>
+        </div>
+        <p class="hint" id="hint" hidden>Tap <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.2 21 13.4h-5.4V21H8.4v-7.6H3z"/></svg> to hype a song. Most hype gets played first.</p>
+
+        <ol id="queue" class="songs"></ol>
+
+        <div id="empty" class="empty" hidden>
+          <span class="tumble" aria-hidden="true">🦗</span>
+          <strong>It's quiet. Too quiet.</strong>
+          Be the hero. Request the first banger.
+        </div>
+
+        <details id="played-wrap" class="played" hidden>
+          <summary>Already played (<span id="played-count">0</span>)</summary>
+          <ul id="played"></ul>
+        </details>
+      </section>
+
+      <p class="foot">One hype per person, per song. No downvotes. Good vibes only.</p>
+    </main>
+  </div>
+
+  <div id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="vendor/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script src="guest.js"></script>
+</body>
+</html>

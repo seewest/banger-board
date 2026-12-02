@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17102e">
+  <title>Banger Board — host screen</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="host">
+  <div id="offline" class="offline" hidden>Reconnecting…</div>
+
+  <div class="host-wrap">
+    <aside class="scan">
+      <div class="logo">
+        <svg class="record" viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="47" fill="#ff3d8b" stroke="#17102e" stroke-width="3"/>
+          <g fill="none" stroke="#17102e" stroke-opacity=".3" stroke-width="1.6">
+            <circle cx="50" cy="50" r="41"/><circle cx="50" cy="50" r="35"/><circle cx="50" cy="50" r="29"/>
+          </g>
+          <path d="M50 12a38 38 0 0 1 32.9 19" fill="none" stroke="#fff6e6" stroke-width="5" stroke-linecap="round"/>
+          <path d="M50 88a38 38 0 0 1-32.9-19" fill="none" stroke="#fff6e6" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+          <circle cx="50" cy="50" r="20" fill="#ffe14d" stroke="#17102e" stroke-width="3"/>
+          <path d="M39 41h22M42 60h16" fill="none" stroke="#17102e" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="50" cy="50" r="4.5" fill="#17102e"/>
+        </svg>
+        <h1><span>Banger</span> <span>Board</span></h1>
+      </div>
+
+      <div class="card qr-card">
+        <h2>Scan to request</h2>
+        <p>Pick a song. Hype your favourites.</p>
+        <div id="qr" class="qr" role="img" aria-label="QR code that opens the song request page"></div>
+        <span class="qr-url" id="guest-url"></span>
+      </div>
+
+      <p class="scan-note">Works on any phone. No app, no sign-up.</p>
+    </aside>
+
+    <main>
+      <div class="board-head">
+        <h2>Up next</h2>
+        <span class="stats" id="stats"></span>
+        <button class="btn btn-small" id="party" type="button">Party screen</button>
+        <button class="btn btn-small party-exit" id="party-exit" type="button">Exit party screen</button>
+        <button class="btn btn-small btn-danger host-only" id="reset" type="button" hidden>Clear the board</button>
+        <button class="btn btn-small host-only" id="lock" type="button" hidden>Lock</button>
+      </div>
+
+      <form class="keybox" id="keybox" hidden>
+        <p id="key-help"></p>
+        <div class="keyrow">
+          <input id="key" type="password" placeholder="Host PIN" autocomplete="off" aria-label="Host PIN" maxlength="72">
+          <button class="btn btn-small" id="key-go" type="submit">Unlock controls</button>
+        </div>
+      </form>
+      
+      <ol id="queue" class="songs"></ol>
+
+      <div id="empty" class="empty" hidden>
+        <span class="tumble" aria-hidden="true">🦗</span>
+        <strong>No requests yet</strong>
+        Get that QR code in front of people.
+      </div>
+
+      <details id="played-wrap" class="played" hidden>
+        <summary>Already played (<span id="played-count">0</span>)</summary>
+        <ul id="played"></ul>
+      </details>
+    </main>
+  </div>
+
+  <div id="toasts" role="status" aria-live="polite"></div>
+
+  <script src="vendor/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="common.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>
