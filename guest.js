@@ -26,6 +26,7 @@
     const title = el('div', { className: 'song-title' });
     const artist = el('div', { className: 'song-artist' });
     const by = el('div', { className: 'song-by' });
+    const note = el('div', { className: 'song-note' });
     const count = el('span', { className: 'hype-count' });
     const label = el('span', { className: 'hype-label' });
     const button = el('button', { className: 'hype', type: 'button' });
@@ -33,7 +34,7 @@
     button.append(count, label);
     button.addEventListener('click', () => hype(id, button));
 
-    const row = el('li', { className: 'song' }, rank, el('div', { className: 'song-info' }, badge, title, artist, by), button);
+    const row = el('li', { className: 'song' }, rank, el('div', { className: 'song-info' }, badge, title, artist, by, note), button);
 
     row.update = (r, i) => {
       const voted = r.voted || hyped.has(r.id);
@@ -48,6 +49,10 @@
       if (r.mine) by.append(el('b', { textContent: 'Your pick' }));
       else if (r.by) by.append('from ', el('b', { textContent: r.by }));
       by.hidden = !r.mine && !r.by;
+      // Only you and the DJ see your note.
+      note.replaceChildren();
+      if (r.note) note.append(el('b', { textContent: 'Your note to the DJ: ' }), r.note);
+      note.hidden = !r.note;
       count.textContent = votes;
       label.textContent = voted ? 'Hyped' : 'Hype';
       button.setAttribute('aria-pressed', voted ? 'true' : 'false');
@@ -108,6 +113,7 @@
     const title = form.elements.title.value.trim();
     const artist = form.elements.artist.value.trim();
     const by = form.elements.by.value.trim();
+    const note = form.elements.note.value.trim();
     if (!title) {
       toast('Give us a song title!', 'oops');
       form.elements.title.focus();
@@ -115,7 +121,7 @@
     }
     const submit = form.querySelector('button[type="submit"]');
     submit.disabled = true;
-    const res = await rpc('request_song', { p_device: device, p_title: title, p_artist: artist, p_by: by });
+    const res = await rpc('request_song', { p_device: device, p_title: title, p_artist: artist, p_by: by, p_note: note });
     submit.disabled = false;
 
     if (!res.ok) {
@@ -125,13 +131,15 @@
     try { localStorage.setItem('bb-name', by); } catch {}
     form.elements.title.value = '';
     form.elements.artist.value = '';
+    form.elements.note.value = '';
     document.activeElement && document.activeElement.blur();
     flashId = res.data.id;
     const box = submit.getBoundingClientRect();
     if (res.data.duplicate) {
-      toast(res.data.added
+      const passed = res.data.noted ? ' Your note is with the DJ.' : '';
+      toast((res.data.added
         ? 'Great minds! Already on the board, so we added your hype.'
-        : 'Already on the board, and you already hyped it.');
+        : 'Already on the board, and you already hyped it.') + passed);
     } else {
       confetti(box.left + box.width / 2, box.top, 26);
       toast('Request in! Now go rally some hype.');

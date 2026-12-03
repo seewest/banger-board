@@ -11,7 +11,33 @@
 <body class="host">
   <div id="offline" class="offline" hidden>Reconnecting…</div>
 
-  <div class="host-wrap">
+  <section class="gate" id="gate" hidden>
+    <div class="logo">
+      <svg class="record" viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="50" r="47" fill="#ff3d8b" stroke="#17102e" stroke-width="3"/>
+        <g fill="none" stroke="#17102e" stroke-opacity=".3" stroke-width="1.6">
+          <circle cx="50" cy="50" r="41"/><circle cx="50" cy="50" r="35"/><circle cx="50" cy="50" r="29"/>
+        </g>
+        <path d="M50 12a38 38 0 0 1 32.9 19" fill="none" stroke="#fff6e6" stroke-width="5" stroke-linecap="round"/>
+        <path d="M50 88a38 38 0 0 1-32.9-19" fill="none" stroke="#fff6e6" stroke-width="5" stroke-linecap="round" opacity=".55"/>
+        <circle cx="50" cy="50" r="20" fill="#ffe14d" stroke="#17102e" stroke-width="3"/>
+        <path d="M39 41h22M42 60h16" fill="none" stroke="#17102e" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="50" cy="50" r="4.5" fill="#17102e"/>
+      </svg>
+      <h1><span>Banger</span> <span>Board</span></h1>
+    </div>
+    <form class="card gate-card" id="keybox">
+      <h2 id="key-title">Host screen</h2>
+      <p id="key-help"></p>
+      <div class="keyrow">
+        <input id="key" type="password" placeholder="Host PIN" autocomplete="off" aria-label="Host PIN" maxlength="72">
+        <button class="btn btn-primary" id="key-go" type="submit">Unlock</button>
+      </div>
+    </form>
+    <p class="gate-note">Here to request a song? <a id="guest-link" href=".">Go to the request page</a></p>
+  </section>
+
+  <div class="host-wrap" id="board" hidden>
     <aside class="scan">
       <div class="logo">
         <svg class="record" viewBox="0 0 100 100" aria-hidden="true">
@@ -36,6 +62,11 @@
       </div>
 
       <p class="scan-note">Works on any phone. No app, no sign-up.</p>
+
+      <div class="qr-actions">
+        <button class="btn btn-small" id="dl-poster" type="button">Download poster</button>
+        <button class="btn btn-small" id="dl-qr" type="button">QR only</button>
+      </div>
     </aside>
 
     <main>
@@ -44,18 +75,10 @@
         <span class="stats" id="stats"></span>
         <button class="btn btn-small" id="party" type="button">Party screen</button>
         <button class="btn btn-small party-exit" id="party-exit" type="button">Exit party screen</button>
-        <button class="btn btn-small btn-danger host-only" id="reset" type="button" hidden>Clear the board</button>
-        <button class="btn btn-small host-only" id="lock" type="button" hidden>Lock</button>
+        <button class="btn btn-small btn-danger host-only" id="reset" type="button">Clear the board</button>
+        <button class="btn btn-small host-only" id="lock" type="button">Lock</button>
       </div>
 
-      <form class="keybox" id="keybox" hidden>
-        <p id="key-help"></p>
-        <div class="keyrow">
-          <input id="key" type="password" placeholder="Host PIN" autocomplete="off" aria-label="Host PIN" maxlength="72">
-          <button class="btn btn-small" id="key-go" type="submit">Unlock controls</button>
-        </div>
-      </form>
-      
       <ol id="queue" class="songs"></ol>
 
       <div id="empty" class="empty" hidden>

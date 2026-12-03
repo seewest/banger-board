@@ -29,6 +29,17 @@ create table public.votes (
   primary key (request_id, device)
 );
 
+-- A note for the DJ ("it's Sam's birthday", "before midnight please").
+-- One per phone per song. Only the host screen can read them all.
+create table public.request_notes (
+  request_id uuid not null references public.requests (id) on delete cascade,
+  device text not null,
+  note text not null check (char_length(note) between 1 and 140),
+  requested_by text not null default '' check (char_length(requested_by) <= 24),
+  created_at timestamptz not null default now(),
+  primary key (request_id, device)
+);
+
 create table public.host_settings (
   id boolean primary key default true check (id),
   pin_hash text not null,
@@ -46,10 +57,11 @@ create table public.host_login_failures (
 
 alter table public.requests enable row level security;
 alter table public.votes enable row level security;
+alter table public.request_notes enable row level security;
 alter table public.host_settings enable row level security;
 alter table public.host_sessions enable row level security;
 alter table public.host_login_failures enable row level security;
-revoke all on public.requests, public.votes, public.host_settings, public.host_sessions, public.host_login_failures from anon, authenticated;
+revoke all on public.requests, public.votes, public.request_notes, public.host_settings, public.host_sessions, public.host_login_failures from anon, authenticated;
 
 -- ---------- helpers (not reachable from the web) ----------
 
@@ -95,34 +107,42 @@ $$;
 
 -- ---------- what guests can do ----------
 
-create function public.get_board(p_device text default '')
+-- Guests get their own note back ('note'). The full list ('notes') needs the host token.
+create function public.get_board(p_device text default '', p_token text default '')
 returns jsonb language sql stable security definer set search_path = '' as $$
-  with r as (
+  with h as (select app_private.is_host(p_token) as ok),
+  r as (
     select q.id, q.title, q.artist, q.requested_by, q.created_at, q.played_at,
       (select count(*) from public.votes v where v.request_id = q.id) as votes,
       exists (select 1 from public.votes v where v.request_id = q.id and v.device = p_device) as voted,
-      q.owner = p_device as mine
+      q.owner = p_device as mine,
+      coalesce((select n.note from public.request_notes n where n.request_id = q.id and n.device = p_device), '') as note,
+      case when (select ok from h) then coalesce((
+        select jsonb_agg(jsonb_build_object('note', n.note, 'by', n.requested_by) order by n.created_at)
+        from public.request_notes n where n.request_id = q.id), '[]'::jsonb)
+      else '[]'::jsonb end as notes
     from public.requests q
   )
   select jsonb_build_object(
     'queue', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'artist', artist, 'by', requested_by,
-        'votes', votes, 'voted', voted, 'mine', mine) order by votes desc, created_at asc)
+        'votes', votes, 'voted', voted, 'mine', mine, 'note', note, 'notes', notes) order by votes desc, created_at asc)
       from r where played_at is null), '[]'::jsonb),
     'played', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'artist', artist, 'by', requested_by,
-        'votes', votes, 'voted', voted, 'mine', mine) order by played_at desc)
+        'votes', votes, 'voted', voted, 'mine', mine, 'note', note, 'notes', notes) order by played_at desc)
       from r where played_at is not null), '[]'::jsonb)
   )
 $$;
 
 -- Ask for a song. If it is already on the board, it becomes a hype instead.
-create function public.request_song(p_device text, p_title text, p_artist text default '', p_by text default '')
+create function public.request_song(p_device text, p_title text, p_artist text default '', p_by text default '', p_note text default '')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_title text := app_private.clean_text(p_title, 80);
   v_artist text := app_private.clean_text(p_artist, 60);
   v_by text := app_private.clean_text(p_by, 24);
+  v_note text := app_private.clean_text(p_note, 140);
   v_key text;
   v_id uuid;
   v_n int;
@@ -140,8 +160,12 @@ begin
   if found then
     insert into public.votes (request_id, device) values (v_id, p_device) on conflict do nothing;
     get diagnostics v_n = row_count;
-    if v_n > 0 then perform app_private.ping(); end if;
-    return jsonb_build_object('id', v_id, 'duplicate', true, 'added', v_n > 0);
+    if v_note <> '' then
+      insert into public.request_notes (request_id, device, note, requested_by) values (v_id, p_device, v_note, v_by)
+      on conflict (request_id, device) do update set note = excluded.note, requested_by = excluded.requested_by, created_at = now();
+    end if;
+    if v_n > 0 or v_note <> '' then perform app_private.ping(); end if;
+    return jsonb_build_object('id', v_id, 'duplicate', true, 'added', v_n > 0, 'noted', v_note <> '');
   end if;
 
   select max(created_at) into v_last from public.requests where owner = p_device;
@@ -164,11 +188,18 @@ begin
     -- two people asked for the same song in the same instant
     select id into v_id from public.requests where song_key = v_key and played_at is null;
     insert into public.votes (request_id, device) values (v_id, p_device) on conflict do nothing;
+    if v_note <> '' then
+      insert into public.request_notes (request_id, device, note, requested_by) values (v_id, p_device, v_note, v_by)
+      on conflict (request_id, device) do update set note = excluded.note, requested_by = excluded.requested_by, created_at = now();
+    end if;
     perform app_private.ping();
-    return jsonb_build_object('id', v_id, 'duplicate', true, 'added', true);
+    return jsonb_build_object('id', v_id, 'duplicate', true, 'added', true, 'noted', v_note <> '');
   end;
 
   insert into public.votes (request_id, device) values (v_id, p_device); -- your own request starts with your hype
+  if v_note <> '' then
+    insert into public.request_notes (request_id, device, note, requested_by) values (v_id, p_device, v_note, v_by);
+  end if;
   perform app_private.ping();
   return jsonb_build_object('id', v_id);
 end $$;
@@ -279,7 +310,7 @@ end $$;
 
 revoke execute on all functions in schema app_private from public, anon, authenticated;
 grant execute on function
-  public.get_board(text), public.request_song(text, text, text, text), public.hype(text, uuid),
+  public.get_board(text, text), public.request_song(text, text, text, text, text), public.hype(text, uuid),
   public.host_status(text), public.host_claim(text), public.host_login(text),
   public.host_set_played(text, uuid, boolean), public.host_remove(text, uuid), public.host_reset(text)
 to anon, authenticated;

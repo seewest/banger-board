@@ -130,8 +130,9 @@ const BB = (() => {
 
   // Live updates: the database pings every open page when the board changes, and the
   // page fetches the fresh list. A slow timer covers any ping that gets lost.
-  // Returns a function that fetches right now.
-  function connect(device, onState) {
+  // Returns a function that fetches right now. `extra` (optional) returns more arguments
+  // for each fetch: the host screen uses it to send its token, which is what unlocks the notes.
+  function connect(device, onState, extra) {
     const flag = document.getElementById('offline');
     let busy = false;
     let again = false;
@@ -142,7 +143,7 @@ const BB = (() => {
         return;
       }
       busy = true;
-      const res = await rpc('get_board', { p_device: device });
+      const res = await rpc('get_board', { p_device: device, ...(extra ? extra() : {}) });
       busy = false;
       if (flag) flag.hidden = res.ok;
       if (res.ok) onState(res.data);

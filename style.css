@@ -222,6 +222,20 @@ button { cursor: pointer; }
 .song-artist { margin-top: 2px; font-size: 15px; font-weight: 700; color: #5a4f80; overflow-wrap: anywhere; }
 .song-by { margin-top: 4px; font-size: 12.5px; font-weight: 800; color: #5a4f80; }
 .song-by b { color: var(--ink); font-weight: 900; }
+.song-note {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  border-radius: 4px 12px 12px 12px;
+  overflow-wrap: anywhere;
+}
+.song-note b { font-weight: 900; }
+.song-notes { display: grid; justify-items: start; }
 .badge {
   display: inline-block;
   margin-bottom: 5px;
@@ -384,6 +398,7 @@ button { cursor: pointer; }
   overflow-wrap: anywhere;
 }
 .scan-note { margin-top: 22px; color: var(--muted); font-size: 13.5px; font-weight: 700; }
+.qr-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
 
 .board-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
 .board-head h2 { font-size: 40px; font-weight: 900; letter-spacing: -.02em; margin-right: auto; }
@@ -397,6 +412,7 @@ button { cursor: pointer; }
 .host .song-title { font-size: 23px; }
 .host .song-artist { font-size: 17px; }
 .host .song-by { font-size: 14px; }
+.host .song-note { font-size: 15px; }
 
 .votes {
   display: grid;
@@ -428,15 +444,34 @@ button { cursor: pointer; }
   text-decoration: underline;
 }
 
-.keybox { margin-bottom: 16px; padding: 14px; background: var(--ink-2); border-radius: 16px; }
-.keybox p { margin-bottom: 10px; color: var(--muted); font-size: 14.5px; font-weight: 700; }
-.keybox p b { color: var(--cream); font-weight: 900; }
-.keyrow { display: flex; gap: 8px; align-items: center; }
-.keybox input { flex: 1; min-width: 0; padding: 9px 12px; font-size: 16px; font-weight: 700; color: var(--ink); background: #fff; border: 3px solid var(--ink); border-radius: 12px; }
+/* The lock screen: the host PIN opens everything else. */
+.gate { max-width: 460px; margin: 0 auto; padding: 9vh 18px 40px; text-align: center; }
+.gate .logo { margin-bottom: 34px; }
+.gate-card { background: var(--yellow); text-align: left; }
+.gate-card h2 { font-size: 24px; font-weight: 900; letter-spacing: -.01em; margin-bottom: 6px; }
+.gate-card p { margin-bottom: 14px; font-size: 15px; font-weight: 700; }
+.keyrow { display: flex; gap: 10px; align-items: center; }
+.keyrow input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 14px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  outline: none;
+  transition: box-shadow .12s;
+}
+.keyrow input:focus { box-shadow: 4px 4px 0 var(--pink); }
+.keyrow .btn { flex: none; width: auto; margin-top: 0; padding: 12px 20px; font-size: 17px; }
+.gate-note { margin-top: 24px; color: var(--muted); font-size: 14px; font-weight: 700; }
+.gate-note a { color: var(--mint); font-weight: 900; }
 .notice { margin-bottom: 16px; padding: 10px 14px; color: var(--muted); font-size: 14.5px; font-weight: 700; background: var(--ink-2); border-radius: 14px; }
 
 /* Party screen: what you put on the projector. Controls step aside. */
-.party .controls, .party .played, .party .host-only, .party .keybox { display: none; }
+.party .controls, .party .played, .party .host-only, .party .song-notes, .party .qr-actions { display: none; }
 .party .host .song, body.party .song { grid-template-columns: 48px minmax(0, 1fr) auto; }
 body.party .song-title { font-size: 27px; }
 .party-exit { display: none; }
