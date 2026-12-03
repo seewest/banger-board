@@ -11,6 +11,12 @@
   const playedCount = document.getElementById('played-count');
   const resetBtn = document.getElementById('reset');
   const lockBtn = document.getElementById('lock');
+  const openBtn = document.getElementById('open-toggle');
+  const closedNotice = document.getElementById('closed-notice');
+  const boardTitle = document.getElementById('board-title');
+  const boardView = document.getElementById('board-view');
+  const insights = document.getElementById('insights');
+  const insightsBtn = document.getElementById('insights-btn');
   const gate = document.getElementById('gate');
   const board = document.getElementById('board');
   const keybox = document.getElementById('keybox');
@@ -330,6 +336,11 @@
     }
     if (!latest) return;
     const { queue, played } = latest;
+    const open = latest.open !== false;
+    openBtn.textContent = open ? 'Requests on' : 'Requests off';
+    openBtn.classList.toggle('is-off', !open);
+    openBtn.setAttribute('aria-pressed', open ? 'true' : 'false');
+    closedNotice.hidden = open;
     syncList(queueEl, queue, makeRow);
     emptyEl.hidden = queue.length > 0;
     const hypes = queue.reduce((sum, r) => sum + r.votes, 0);
@@ -381,8 +392,94 @@
     token = '';
     try { localStorage.removeItem('bb-host-token'); } catch {}
     isHost = false;
+    showInsights(false);
     render();
     toast('Screen locked.');
+  });
+
+  // The on/off switch: off means guests cannot request or hype.
+  openBtn.addEventListener('click', async () => {
+    if (!latest) return;
+    const turnOn = latest.open === false;
+    openBtn.disabled = true;
+    const ok = await act('host_set_open', { p_open: turnOn });
+    openBtn.disabled = false;
+    if (ok) toast(turnOn ? 'Requests are on. Let them roll in.' : 'Requests are off.');
+  });
+
+  // ----- popular tracks: what got the most hype over a time frame -----
+
+  const rangesEl = document.getElementById('ranges');
+  const totalsEl = document.getElementById('insight-totals');
+  const tracksEl = document.getElementById('insight-tracks');
+  const artistsEl = document.getElementById('insight-artists');
+  const insightEmpty = document.getElementById('insight-empty');
+  const insightLists = document.getElementById('insight-lists');
+  let insightsOn = false;
+  let days = 7;          // null means all time
+  let asked = 0;         // so a slow answer for an old time frame is ignored
+
+  function chartRow(i, name, sub, hypes, most) {
+    const bar = el('i', { className: 'bar' });
+    bar.style.width = Math.max(4, Math.round((hypes / most) * 100)) + '%';
+    return el('li', { className: 'chart-row' },
+      el('div', { className: 'rank', textContent: i + 1 }),
+      el('div', { className: 'chart-info' },
+        el('div', { className: 'song-title', textContent: name }),
+        sub ? el('div', { className: 'chart-sub', textContent: sub }) : null,
+        bar),
+      el('div', { className: 'votes' }, el('b', { textContent: hypes }), el('span', { textContent: hypes === 1 ? 'hype' : 'hypes' })));
+  }
+
+  function renderInsights(data) {
+    const t = data.totals;
+    const tiles = [[t.hypes, t.hypes === 1 ? 'hype' : 'hypes'], [t.requests, t.requests === 1 ? 'request' : 'requests'],
+      [t.songs, t.songs === 1 ? 'different song' : 'different songs'], [t.played, 'played'], [t.guests, t.guests === 1 ? 'phone' : 'phones']];
+    totalsEl.replaceChildren(...tiles.map(([n, label]) => el('div', { className: 'tile' }, el('b', { textContent: n }), el('span', { textContent: label }))));
+    const none = data.tracks.length === 0;
+    insightEmpty.hidden = !none;
+    insightLists.hidden = none;
+    const mostTrack = none ? 1 : data.tracks[0].hypes;
+    tracksEl.replaceChildren(...data.tracks.map((s, i) => {
+      const bits = [];
+      if (s.artist) bits.push(s.artist);
+      if (s.times > 1) bits.push(`on the board ${s.times} times`);
+      if (s.played > 0) bits.push(s.played === 1 ? 'played' : `played ${s.played} times`);
+      return chartRow(i, s.title, bits.join(' · '), s.hypes, mostTrack);
+    }));
+    const mostArtist = data.artists.length ? data.artists[0].hypes : 1;
+    artistsEl.replaceChildren(...data.artists.map((a, i) => chartRow(i, a.artist, plural(a.songs, 'song'), a.hypes, mostArtist)));
+    artistsEl.previousElementSibling.hidden = data.artists.length === 0;
+  }
+
+  async function loadInsights() {
+    const mine = ++asked;
+    const res = await rpc('host_stats', { p_token: token, p_days: days });
+    if (mine !== asked || !insightsOn) return;
+    if (!res.ok) {
+      toast(res.data.error || 'Could not load the numbers.', 'oops');
+      if (res.data.error === 'Host only.') checkHost();
+      return;
+    }
+    renderInsights(res.data);
+  }
+
+  function showInsights(on) {
+    insightsOn = on;
+    insights.hidden = !on;
+    boardView.hidden = on;
+    statsEl.hidden = on;
+    boardTitle.textContent = on ? 'Popular tracks' : 'Up next';
+    insightsBtn.textContent = on ? 'Back to the board' : 'Popular tracks';
+    for (const b of rangesEl.children) b.setAttribute('aria-pressed', String((b.dataset.days || null) == days));
+    if (on) loadInsights();
+  }
+  insightsBtn.addEventListener('click', () => showInsights(!insightsOn));
+  rangesEl.addEventListener('click', (event) => {
+    const b = event.target.closest('.range');
+    if (!b) return;
+    days = b.dataset.days ? Number(b.dataset.days) : null;
+    showInsights(true);
   });
 
   // Clearing wipes the night, so ask twice.
@@ -399,13 +496,14 @@
     clearTimeout(armed);
     armed = null;
     resetBtn.textContent = 'Clear the board';
-    if (await act('host_reset')) toast('Fresh board. Let the requests roll in.');
+    if (await act('host_reset')) toast('Fresh board. Tonight still counts in Popular tracks.');
   });
 
   // Party screen: hides the controls and goes full screen, for a TV or projector.
   function setParty(on) {
     document.body.classList.toggle('party', on);
     if (on) {
+      showInsights(false);
       const go = document.documentElement.requestFullscreen;
       if (go) go.call(document.documentElement).catch(() => {});
     } else if (document.fullscreenElement) {
@@ -423,5 +521,6 @@
   const refresh = connect('', (state) => {
     latest = state;
     render();
+    if (insightsOn) loadInsights(); // keep the numbers live while they are on screen
   }, () => ({ p_token: token }));
 })();

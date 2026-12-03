@@ -16,10 +16,11 @@ create table public.requests (
   song_key text not null,
   owner text not null,
   created_at timestamptz not null default now(),
-  played_at timestamptz
+  played_at timestamptz,
+  cleared_at timestamptz  -- set by "Clear the board": off the board, but kept for Popular tracks
 );
 -- One open entry per song: asking again becomes a hype instead.
-create unique index requests_open_song on public.requests (song_key) where played_at is null;
+create unique index requests_open_song on public.requests (song_key) where played_at is null and cleared_at is null;
 create index requests_owner on public.requests (owner);
 
 create table public.votes (
@@ -28,6 +29,7 @@ create table public.votes (
   created_at timestamptz not null default now(),
   primary key (request_id, device)
 );
+create index votes_created_at on public.votes (created_at);
 
 -- A note for the DJ ("it's Sam's birthday", "before midnight please").
 -- One per phone per song. Only the host screen can read them all.
@@ -43,6 +45,7 @@ create table public.request_notes (
 create table public.host_settings (
   id boolean primary key default true check (id),
   pin_hash text not null,
+  open boolean not null default true,  -- the on/off switch: off means no requests and no hypes
   created_at timestamptz not null default now()
 );
 
@@ -105,6 +108,12 @@ returns boolean language sql stable security definer set search_path = '' as $$
       and created_at > now() - interval '30 days')
 $$;
 
+-- Is the board switched on?
+create function app_private.is_open()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select open from public.host_settings), true)
+$$;
+
 -- ---------- what guests can do ----------
 
 -- Guests get their own note back ('note'). The full list ('notes') needs the host token.
@@ -122,8 +131,10 @@ returns jsonb language sql stable security definer set search_path = '' as $$
         from public.request_notes n where n.request_id = q.id), '[]'::jsonb)
       else '[]'::jsonb end as notes
     from public.requests q
+    where q.cleared_at is null
   )
   select jsonb_build_object(
+    'open', app_private.is_open(),
     'queue', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'artist', artist, 'by', requested_by,
         'votes', votes, 'voted', voted, 'mine', mine, 'note', note, 'notes', notes) order by votes desc, created_at asc)
@@ -151,12 +162,15 @@ begin
   if p_device is null or p_device !~ '^[A-Za-z0-9-]{8,64}$' then
     return jsonb_build_object('error', 'Refresh the page and try again.');
   end if;
+  if not app_private.is_open() then
+    return jsonb_build_object('error', 'Requests are closed right now.', 'closed', true);
+  end if;
   if v_title = '' then
     return jsonb_build_object('error', 'Give us a song title!');
   end if;
   v_key := app_private.song_key(v_title, v_artist);
 
-  select id into v_id from public.requests where song_key = v_key and played_at is null;
+  select id into v_id from public.requests where song_key = v_key and played_at is null and cleared_at is null;
   if found then
     insert into public.votes (request_id, device) values (v_id, p_device) on conflict do nothing;
     get diagnostics v_n = row_count;
@@ -173,10 +187,10 @@ begin
     return jsonb_build_object('error', format('Easy, tiger. Try again in %ss.',
       greatest(1, ceil(10 - extract(epoch from (now() - v_last)))::int)));
   end if;
-  if (select count(*) from public.requests where owner = p_device and played_at is null) >= 8 then
+  if (select count(*) from public.requests where owner = p_device and played_at is null and cleared_at is null) >= 8 then
     return jsonb_build_object('error', 'You have plenty in the queue already. Go hype some!');
   end if;
-  if (select count(*) from public.requests where played_at is null) >= 400 then
+  if (select count(*) from public.requests where played_at is null and cleared_at is null) >= 400 then
     return jsonb_build_object('error', 'The board is full! Hype what is already on it.');
   end if;
 
@@ -186,7 +200,7 @@ begin
     returning id into v_id;
   exception when unique_violation then
     -- two people asked for the same song in the same instant
-    select id into v_id from public.requests where song_key = v_key and played_at is null;
+    select id into v_id from public.requests where song_key = v_key and played_at is null and cleared_at is null;
     insert into public.votes (request_id, device) values (v_id, p_device) on conflict do nothing;
     if v_note <> '' then
       insert into public.request_notes (request_id, device, note, requested_by) values (v_id, p_device, v_note, v_by)
@@ -213,7 +227,10 @@ begin
   if p_device is null or p_device !~ '^[A-Za-z0-9-]{8,64}$' then
     return jsonb_build_object('error', 'Refresh the page and try again.');
   end if;
-  if not exists (select 1 from public.requests where id = p_id and played_at is null) then
+  if not app_private.is_open() then
+    return jsonb_build_object('error', 'Requests are closed right now.', 'closed', true);
+  end if;
+  if not exists (select 1 from public.requests where id = p_id and played_at is null and cleared_at is null) then
     return jsonb_build_object('error', 'That one has left the building.');
   end if;
   insert into public.votes (request_id, device) values (p_id, p_device) on conflict do nothing;
@@ -278,7 +295,8 @@ begin
     return jsonb_build_object('error', 'Host only.');
   end if;
   begin
-    update public.requests set played_at = case when p_played then now() else null end where id = p_id;
+    update public.requests set played_at = case when p_played then now() else null end
+    where id = p_id and cleared_at is null;
   exception when unique_violation then
     return jsonb_build_object('error', 'That song is already back on the board.');
   end;
@@ -297,20 +315,88 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+-- Clear the board: the songs leave the board but stay in the history for Popular tracks.
+-- The personal bits (notes and names) are not kept.
 create function public.host_reset(p_token text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   if not app_private.is_host(p_token) then
     return jsonb_build_object('error', 'Host only.');
   end if;
-  delete from public.requests where true;
+  delete from public.request_notes n using public.requests r where r.id = n.request_id and r.cleared_at is null;
+  update public.requests set cleared_at = now(), requested_by = '' where cleared_at is null;
   perform app_private.ping();
   return jsonb_build_object('ok', true);
+end $$;
+
+-- The on/off switch.
+create function public.host_set_open(p_token text, p_open boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+begin
+  if not app_private.is_host(p_token) then
+    return jsonb_build_object('error', 'Host only.');
+  end if;
+  update public.host_settings set open = coalesce(p_open, true) where true;
+  perform app_private.ping();
+  return jsonb_build_object('ok', true, 'open', coalesce(p_open, true));
+end $$;
+
+-- Popular tracks for the host: every hype in the time frame, grouped by song.
+-- p_days null means all time.
+create function public.host_stats(p_token text, p_days int default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_from timestamptz := case when p_days is null then '-infinity'::timestamptz
+                             else now() - make_interval(days => greatest(1, least(p_days, 3660))) end;
+begin
+  if not app_private.is_host(p_token) then
+    return jsonb_build_object('error', 'Host only.');
+  end if;
+  return (
+    with v as (
+      select r.id, r.song_key, r.title, r.artist, r.created_at as requested_at, r.played_at, vt.device, vt.created_at
+      from public.votes vt
+      join public.requests r on r.id = vt.request_id
+      where vt.created_at >= v_from
+    ),
+    songs as (
+      select song_key,
+        (array_agg(title order by requested_at desc))[1] as title,
+        (array_agg(artist order by requested_at desc))[1] as artist,
+        count(*) as hypes,
+        count(distinct id) as times,
+        count(distinct id) filter (where played_at is not null) as played,
+        max(created_at) as last_at
+      from v group by song_key
+    ),
+    artists as (
+      select (array_agg(artist order by requested_at desc))[1] as artist,
+        count(*) as hypes,
+        count(distinct song_key) as songs
+      from v where artist <> '' group by lower(artist)
+    )
+    select jsonb_build_object(
+      'totals', jsonb_build_object(
+        'hypes', (select count(*) from v),
+        'songs', (select count(*) from songs),
+        'requests', (select count(distinct id) from v),
+        'played', (select count(distinct id) from v where played_at is not null),
+        'guests', (select count(distinct device) from v)),
+      'tracks', coalesce((
+        select jsonb_agg(jsonb_build_object('title', title, 'artist', artist, 'hypes', hypes, 'times', times, 'played', played)
+          order by hypes desc, last_at desc)
+        from (select * from songs order by hypes desc, last_at desc limit 25) s), '[]'::jsonb),
+      'artists', coalesce((
+        select jsonb_agg(jsonb_build_object('artist', artist, 'hypes', hypes, 'songs', songs) order by hypes desc, artist)
+        from (select * from artists order by hypes desc, artist limit 10) a), '[]'::jsonb)
+    )
+  );
 end $$;
 
 revoke execute on all functions in schema app_private from public, anon, authenticated;
 grant execute on function
   public.get_board(text, text), public.request_song(text, text, text, text, text), public.hype(text, uuid),
   public.host_status(text), public.host_claim(text), public.host_login(text),
-  public.host_set_played(text, uuid, boolean), public.host_remove(text, uuid), public.host_reset(text)
+  public.host_set_played(text, uuid, boolean), public.host_remove(text, uuid), public.host_reset(text),
+  public.host_set_open(text, boolean), public.host_stats(text, int)
 to anon, authenticated;

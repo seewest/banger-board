@@ -4,6 +4,8 @@
   const device = deviceId();
 
   const form = document.getElementById('request-form');
+  const requestCard = document.getElementById('request-card');
+  const closedCard = document.getElementById('closed');
   const queueEl = document.getElementById('queue');
   const emptyEl = document.getElementById('empty');
   const hintEl = document.getElementById('hint');
@@ -79,10 +81,15 @@
   function render() {
     if (!latest) return;
     const { queue, played } = latest;
+    // The DJ can switch the board off: no requests and no hypes until it is back on.
+    const open = latest.open !== false;
+    requestCard.hidden = !open;
+    closedCard.hidden = open;
+    document.body.classList.toggle('closed', !open);
     for (const r of queue) if (r.voted) hyped.delete(r.id); // server caught up
     syncList(queueEl, queue, makeRow);
     emptyEl.hidden = queue.length > 0;
-    hintEl.hidden = queue.length === 0;
+    hintEl.hidden = queue.length === 0 || !open;
     countEl.hidden = queue.length === 0;
     countEl.textContent = plural(queue.length, 'song');
     syncList(playedEl, played, makePlayed);
@@ -93,6 +100,7 @@
   async function hype(id, button) {
     const current = latest && latest.queue.find((r) => r.id === id);
     if (!current || current.voted || hyped.has(id)) return;
+    if (latest.open === false) return toast('Requests are closed right now.', 'oops');
     hyped.add(id);
     const box = button.getBoundingClientRect();
     confetti(box.left + box.width / 2, box.top + box.height / 2);
@@ -105,6 +113,7 @@
       hyped.delete(id);
       render();
       toast(res.data.error || 'That hype did not land. Try again.', 'oops');
+      if (res.data.closed) refresh();
     }
   }
 
@@ -126,6 +135,7 @@
 
     if (!res.ok) {
       toast(res.data.error || 'That did not work. Try again.', 'oops');
+      if (res.data.closed) refresh();
       return;
     }
     try { localStorage.setItem('bb-name', by); } catch {}

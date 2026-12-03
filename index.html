@@ -31,7 +31,12 @@
     </header>
 
     <main>
-      <section class="card request" aria-labelledby="ask">
+      <section class="card closed-card" id="closed" hidden>
+        <h2>Requests are closed</h2>
+        <p>The DJ isn't taking requests right now. Catch us at the next party!</p>
+      </section>
+
+      <section class="card request" id="request-card" aria-labelledby="ask">
         <h2 id="ask">What should we play?</h2>
         <form id="request-form" novalidate>
           <label class="field">Song

@@ -71,26 +71,54 @@
 
     <main>
       <div class="board-head">
-        <h2>Up next</h2>
+        <h2 id="board-title">Up next</h2>
         <span class="stats" id="stats"></span>
+        <button class="btn btn-small switch host-only" id="open-toggle" type="button" aria-pressed="true">Requests on</button>
+        <button class="btn btn-small host-only" id="insights-btn" type="button">Popular tracks</button>
         <button class="btn btn-small" id="party" type="button">Party screen</button>
         <button class="btn btn-small party-exit" id="party-exit" type="button">Exit party screen</button>
         <button class="btn btn-small btn-danger host-only" id="reset" type="button">Clear the board</button>
         <button class="btn btn-small host-only" id="lock" type="button">Lock</button>
       </div>
 
-      <ol id="queue" class="songs"></ol>
+      <p class="notice" id="closed-notice" hidden><b>Requests are off.</b> Guests can still see the board, but they can't request or hype until you switch it back on.</p>
 
-      <div id="empty" class="empty" hidden>
-        <span class="tumble" aria-hidden="true">🦗</span>
-        <strong>No requests yet</strong>
-        Get that QR code in front of people.
+      <div id="board-view">
+        <ol id="queue" class="songs"></ol>
+
+        <div id="empty" class="empty" hidden>
+          <span class="tumble" aria-hidden="true">🦗</span>
+          <strong>No requests yet</strong>
+          Get that QR code in front of people.
+        </div>
+
+        <details id="played-wrap" class="played" hidden>
+          <summary>Already played (<span id="played-count">0</span>)</summary>
+          <ul id="played"></ul>
+        </details>
       </div>
 
-      <details id="played-wrap" class="played" hidden>
-        <summary>Already played (<span id="played-count">0</span>)</summary>
-        <ul id="played"></ul>
-      </details>
+      <section id="insights" hidden>
+        <div class="ranges" id="ranges" role="group" aria-label="Time frame">
+          <button class="range" type="button" data-days="1">24 hours</button>
+          <button class="range" type="button" data-days="7">7 days</button>
+          <button class="range" type="button" data-days="30">30 days</button>
+          <button class="range" type="button" data-days="365">12 months</button>
+          <button class="range" type="button" data-days="">All time</button>
+        </div>
+        <div class="tiles" id="insight-totals"></div>
+        <div id="insight-empty" class="empty" hidden>
+          <strong>Nothing in this time frame</strong>
+          Pick a longer one, or get some requests in.
+        </div>
+        <div id="insight-lists">
+          <h3>Top tracks</h3>
+          <ol id="insight-tracks" class="chart"></ol>
+          <h3>Top artists</h3>
+          <ol id="insight-artists" class="chart"></ol>
+        </div>
+        <p class="insight-note">Counts every hype in the time frame, including each request's own. Songs you removed are left out; cleared boards still count.</p>
+      </section>
     </main>
   </div>
 
